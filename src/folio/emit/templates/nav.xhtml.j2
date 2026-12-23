@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:epub="http://www.idpf.org/2007/ops"
+      xml:lang="{{ book.language }}"
+      lang="{{ book.language }}">
+<head>
+  <meta charset="utf-8"/>
+  <title>{{ toc_title }}</title>
+  <link rel="stylesheet" type="text/css" href="styles/base.css"/>
+</head>
+<body class="nav-doc">
+  <nav epub:type="toc" id="toc" role="doc-toc">
+    <h1>{{ toc_title }}</h1>
+    <ol class="toc-list">
+{% for ch in chapters %}
+      <li><a href="{{ ch.href }}#{{ ch.anchor_id }}">{{ ch.title }}</a></li>
+{% endfor %}
+{% if xray_index %}
+      <li><a href="{{ xray_index.href }}#{{ xray_index.anchor_id }}">{{ xray_index.title }}</a></li>
+{% endif %}
+    </ol>
+  </nav>
+</body>
+</html>

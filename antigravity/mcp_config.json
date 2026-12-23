@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "folio": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "${PLUGIN_ROOT}/..",
+        "folio-mcp"
+      ],
+      "env": {
+        "FOLIO_UI_DIR": "${PLUGIN_ROOT}/ui"
+      }
+    }
+  }
+}

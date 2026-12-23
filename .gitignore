@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.pytest_tmp/
+pytest-of-*/
+.ruff_cache/
+.book_build/
+dist/
+build/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

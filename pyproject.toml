@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "folio"
+version = "0.1.0"
+description = "Permissively licensed humanities ebook compiler: EPUB/PDF to touch-friendly EPUB 3 with SQLite BookIR and X-Ray"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+keywords = ["epub", "epub3", "ebook", "ocr", "translation", "xray", "mcp"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "httpx>=0.27.0",
+  "jinja2>=3.1.4",
+  "lxml>=5.2.0",
+  "mcp>=1.9.0",
+  "numpy>=1.26.0",
+  "onnxruntime>=1.19.0",
+  "opencv-python-headless>=4.10.0",
+  "pdfplumber>=0.11.0",
+  "pillow>=10.4.0",
+  "platformdirs>=4.2.0",
+  "pydantic>=2.7.0",
+  "pypdfium2>=4.30.0",
+  "pyyaml>=6.0.1",
+  "rapidocr>=3.10.0",
+  "typer>=0.12.0",
+]
+
+[project.scripts]
+folio = "folio.cli:app"
+folio-mcp = "folio.mcp_server:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.2.0",
+  "pytest-asyncio>=0.23.0",
+  "ruff>=0.6.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/folio"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--basetemp=.pytest_tmp"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:epub="http://www.idpf.org/2007/ops"
+      xml:lang="{{ book.language }}"
+      lang="{{ book.language }}">
+<head>
+  <meta charset="utf-8"/>
+  <title>{{ chapter.title }}</title>
+  <link rel="stylesheet" type="text/css" href="../styles/base.css"/>
+</head>
+<body class="chapter">
+  <section id="{{ chapter.anchor_id }}" epub:type="chapter">
+{% if not chapter.has_initial_heading %}
+    <h1 class="chapter-title">{{ chapter.title }}</h1>
+{% endif %}
+{% for block_html in chapter.blocks_html %}
+    {{ block_html | safe }}
+{% endfor %}
+  </section>
+{% if chapter.footnotes %}
+  <section class="footnotes" epub:type="footnotes" role="doc-endnotes">
+    <hr class="notes-divider"/>
+    <h2 class="notes-heading">注释</h2>
+{% for fn in chapter.footnotes %}
+    <aside id="{{ fn.aside_id }}" class="footnote-item" epub:type="footnote" role="doc-footnote">
+      <p><span class="note-label">{{ fn.label }}.</span> {{ fn.text }}{% for ref_id in fn.back_ref_ids %} <a class="back-link" href="#{{ ref_id }}" role="doc-backlink" aria-label="返回正文">↩</a>{% endfor %}</p>
+    </aside>
+{% endfor %}
+  </section>
+{% endif %}
+{% if chapter.xray_notes %}
+  <section class="xray-notes" epub:type="footnotes" role="doc-endnotes">
+    <hr class="notes-divider"/>
+    <h2 class="notes-heading">X-Ray（人物与专名注释）</h2>
+{% for xn in chapter.xray_notes %}
+    <aside id="{{ xn.aside_id }}" class="xray-note-item" epub:type="footnote" role="doc-footnote">
+      <p><strong>{{ xn.canonical_name }}</strong>{% if xn.source_name %}（{{ xn.source_name }}）{% endif %}{% if xn.lifespan %} [{{ xn.lifespan }}]{% endif %}{% if xn.summary %}：{{ xn.summary }}{% endif %} <a class="back-link" href="#{{ xn.back_ref_id }}" role="doc-backlink" aria-label="返回正文">↩ 返回正文</a>{% if xray_index_href %} · <a class="index-link" href="{{ xray_index_href }}#{{ xn.index_anchor_id }}">查看全书索引</a>{% endif %}</p>
+    </aside>
+{% endfor %}
+  </section>
+{% endif %}
+</body>
+</html>

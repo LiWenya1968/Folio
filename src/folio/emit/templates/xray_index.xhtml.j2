@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:epub="http://www.idpf.org/2007/ops"
+      xml:lang="{{ book.language }}"
+      lang="{{ book.language }}">
+<head>
+  <meta charset="utf-8"/>
+  <title>{{ index_title }}</title>
+  <link rel="stylesheet" type="text/css" href="../styles/base.css"/>
+</head>
+<body class="xray-index" epub:type="index">
+  <section id="{{ anchor_id }}" epub:type="index">
+    <h1 class="chapter-title">{{ index_title }}</h1>
+{% if entries %}
+{% for entry in entries %}
+    <section id="{{ entry.anchor_id }}" class="xray-entry">
+      <h2 class="xray-entry-title">{{ entry.canonical_name }}{% if entry.lifespan %} <span class="xray-lifespan">（{{ entry.lifespan }}）</span>{% endif %}</h2>
+{% if entry.source_name or entry.entity_type_label or entry.aliases %}
+      <p class="xray-meta">{{ entry.entity_type_label }}{% if entry.source_name %} · {{ entry.source_name }}{% endif %}{% if entry.aliases %} · 又称：{{ entry.aliases | join("、") }}{% endif %}</p>
+{% endif %}
+{% if entry.summary %}
+      <p class="xray-summary">{{ entry.summary }}</p>
+{% endif %}
+{% if entry.disambiguation_note %}
+      <p class="xray-disambig">备注：{{ entry.disambiguation_note }}</p>
+{% endif %}
+{% if entry.backlinks %}
+      <p class="xray-refs">见于：{% for link in entry.backlinks %}<a class="xray-ref-link" href="{{ link.href }}">{{ link.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+    </section>
+{% endfor %}
+{% else %}
+    <p class="xray-empty">本书暂未收录人物或专名词条。</p>
+{% endif %}
+  </section>
+</body>
+</html>

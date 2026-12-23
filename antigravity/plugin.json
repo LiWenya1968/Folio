@@ -1,0 +1,15 @@
+{
+  "name": "folio",
+  "displayName": "Folio",
+  "version": "0.1.0",
+  "description": "Humanities ebook compiler with SQLite BookIR, optional terminology locking & Wikidata X-Ray, and touch-friendly EPUB 3 output.",
+  "author": {
+    "name": "folio contributors"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Folio 调整模型设置或核对译名表",
+    "帮我重新排版这本 EPUB，优化脚注点击体验（可按需开启 X-Ray（人物与专名注释））",
+    "先看看这本扫描版 PDF 的版面，确认裁切范围"
+  ]
+}

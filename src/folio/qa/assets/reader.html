@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>folio foliate-js QA Reader</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1a1a1a;
+      --muted: #5f6368;
+      --surface: #f5f5f5;
+      --border: #dcdcdc;
+      --scrim: rgba(0, 0, 0, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    #reader-shell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    #top-bar {
+      height: 28px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex: 0 0 auto;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    #top-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #top-badge {
+      flex: 0 0 auto;
+      opacity: 0.85;
+    }
+
+    #viewer-host {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    #viewer-host foliate-view {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+    }
+
+    #viewer-host foliate-view::part(container),
+    #viewer-host foliate-view::part(filter),
+    #viewer-host foliate-view::part(head),
+    #viewer-host foliate-view::part(foot) {
+      background: var(--bg) !important;
+      color: var(--fg) !important;
+    }
+
+    #bottom-bar {
+      height: 24px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      flex: 0 0 auto;
+    }
+
+    #cover-overlay {
+      position: absolute;
+      inset: 28px 0 24px 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: var(--bg);
+    }
+
+    #cover-overlay.visible {
+      display: flex;
+    }
+
+    #cover-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+      border-radius: 3px;
+    }
+
+    #footnote-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 14px;
+      background: var(--scrim);
+    }
+
+    #footnote-backdrop.open {
+      display: flex;
+    }
+
+    #footnote-card {
+      width: min(100%, 560px);
+      max-height: 46vh;
+      min-height: 110px;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+    }
+
+    #footnote-header {
+      height: 34px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      color: var(--fg);
+      flex: 0 0 auto;
+    }
+
+    #footnote-close {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    #footnote-body {
+      flex: 1 1 auto;
+      min-height: 76px;
+      height: 200px;
+      max-height: calc(46vh - 36px);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    #footnote-body foliate-view {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: var(--surface);
+    }
+
+    #footnote-body foliate-view::part(container),
+    #footnote-body foliate-view::part(filter) {
+      background: var(--surface) !important;
+      color: var(--fg) !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="reader-shell">
+    <header id="top-bar">
+      <span id="top-title">Loading…</span>
+      <span id="top-badge">day · 100%</span>
+    </header>
+    <main id="viewer-host"></main>
+    <div id="cover-overlay" aria-label="Book Cover">
+      <img id="cover-img" alt="Book Cover" />
+    </div>
+    <footer id="bottom-bar">
+      <span id="bottom-chapter">—</span>
+      <span id="bottom-progress">—</span>
+    </footer>
+  </div>
+
+  <div id="footnote-backdrop" role="dialog" aria-modal="true" aria-label="Footnote Popup">
+    <div id="footnote-card">
+      <div id="footnote-header">
+        <span id="footnote-title">注释</span>
+        <button id="footnote-close" type="button">关闭</button>
+      </div>
+      <div id="footnote-body"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import '/foliate-js/view.js'
+    import { FootnoteHandler } from '/foliate-js/footnotes.js'
+
+    const THEMES = {
+      day: {
+        bg: '#ffffff',
+        fg: '#1a1a1a',
+        muted: '#5f6368',
+        surface: '#f8f8f8',
+        border: '#dcdcdc',
+        scheme: 'light',
+      },
+      sepia: {
+        bg: '#f5eedc',
+        fg: '#3b2f1e',
+        muted: '#6e5a40',
+        surface: '#ede3cb',
+        border: '#cfc09d',
+        scheme: 'light',
+      },
+      night: {
+        bg: '#121417',
+        fg: '#e2e5ea',
+        muted: '#9aa4b2',
+        surface: '#1d2128',
+        border: '#38414e',
+        scheme: 'dark',
+      },
+    }
+
+    const DOT_LEADER_RE = /^(.+?)\s*(?:[\.·…•_]{3,}|(?:\.\s){3,}|[—\-]{3,})\s*([ivxlcdm]+|\d{1,5})\s*$/i
+    const TOC_HEADING_RE = /^(?:总\s*目\s*录|目\s*录|目\s*次|table\s+of\s+contents|contents)$/i
+
+    const waitFrames = async (n = 3) => {
+      for (let i = 0; i < n; i++) {
+        await new Promise(resolve => requestAnimationFrame(() => resolve()))
+      }
+    }
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+    const formatLang = val => {
+      if (!val) return ''
+      if (typeof val === 'string') return val
+      const keys = Object.keys(val)
+      return keys.length ? String(val[keys[0]] ?? '') : ''
+    }
+
+    const flattenTOC = (items, depth = 0, out = []) => {
+      if (!Array.isArray(items)) return out
+      for (const item of items) {
+        if (!item) continue
+        out.push({
+          label: String(item.label ?? '').trim(),
+          href: item.href ?? null,
+          depth,
+        })
+        if (Array.isArray(item.subitems) && item.subitems.length) {
+          flattenTOC(item.subitems, depth + 1, out)
+        }
+      }
+      return out
+    }
+
+    const buildReaderCSS = (themeName, fontScale, isPopup = false) => {
+      const t = THEMES[themeName] || THEMES.day
+      const pct = Math.round((fontScale || 1.0) * 100)
+      return `
+        @namespace epub "http://www.idpf.org/2007/ops";
+        html {
+          --theme-bg-color: ${isPopup ? t.surface : t.bg};
+          color-scheme: ${t.scheme};
+          background: ${isPopup ? t.surface : t.bg} !important;
+          background-color: ${isPopup ? t.surface : t.bg} !important;
+          color: ${t.fg} !important;
+          font-size: ${pct}% !important;
+        }
+        body {
+          background: ${isPopup ? t.surface : t.bg} !important;
+          background-color: ${isPopup ? t.surface : t.bg} !important;
+          color: ${t.fg} !important;
+          ${isPopup ? 'padding: 10px 14px !important; margin: 0 !important;' : ''}
+        }
+        img, svg {
+          max-width: 100% !important;
+        }
+        ${isPopup ? `
+        p, div, span, a, a.back-link, a.index-link {
+          text-indent: 0 !important;
+        }
+        ` : `
+        section[epub|type~="footnotes"],
+        section[role="doc-endnotes"],
+        aside[epub|type~="endnote"],
+        aside[epub|type~="footnote"],
+        aside[epub|type~="note"],
+        aside[epub|type~="rearnote"] {
+          display: none !important;
+        }
+        `}
+      `
+    }
+
+    let mainView = null
+    let footnoteHandler = null
+    let activePopupView = null
+    let activePopupMeta = null
+    let currentTheme = 'day'
+    let currentFontScale = 1.0
+    let coverObjectUrl = null
+    let coverMode = 'first_page'
+    let hasCoverImage = false
+
+    const applyShellTheme = (themeName, fontScale) => {
+      const t = THEMES[themeName] || THEMES.day
+      currentTheme = themeName in THEMES ? themeName : 'day'
+      currentFontScale = fontScale || 1.0
+      const root = document.documentElement.style
+      root.setProperty('--bg', t.bg)
+      root.setProperty('--fg', t.fg)
+      root.setProperty('--muted', t.muted)
+      root.setProperty('--surface', t.surface)
+      root.setProperty('--border', t.border)
+      document.getElementById('top-badge').textContent = `${currentTheme} · ${Math.round(currentFontScale * 100)}%`
+    }
+
+    const closePopup = () => {
+      const backdrop = document.getElementById('footnote-backdrop')
+      const bodyEl = document.getElementById('footnote-body')
+      backdrop.classList.remove('open')
+      if (activePopupView) {
+        try { activePopupView.close() } catch {}
+        activePopupView = null
+      }
+      activePopupMeta = null
+      bodyEl.replaceChildren()
+    }
+
+    document.getElementById('footnote-close').addEventListener('click', closePopup)
+    document.getElementById('footnote-backdrop').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closePopup()
+    })
+
+    const applyViewStyles = (view, isPopup = false) => {
+      if (!view?.renderer?.setStyles) return
+      const contents = view.renderer.getContents?.() || []
+      if (!contents.length) return
+      try {
+        view.renderer.setStyles(buildReaderCSS(currentTheme, currentFontScale, isPopup))
+      } catch {}
+    }
+
+    const updateChrome = () => {
+      const loc = mainView?.lastLocation
+      const label = loc?.tocItem?.label || ''
+      document.getElementById('bottom-chapter').textContent = label || '—'
+      const page = mainView?.renderer?.page
+      const pages = mainView?.renderer?.pages
+      const frac = typeof loc?.fraction === 'number' ? `${Math.round(loc.fraction * 100)}%` : ''
+      const pageStr = Number.isFinite(page) && Number.isFinite(pages) && pages > 0
+        ? `P.${Math.max(1, page)}/${Math.max(1, pages - 2)}`
+        : ''
+      document.getElementById('bottom-progress').textContent = [pageStr, frac].filter(Boolean).join(' · ') || '—'
+    }
+
+    const getActiveContent = () => {
+      const contents = mainView?.renderer?.getContents?.() || []
+      return contents[0] || null
+    }
+
+    const waitForSettle = async (ms = 220) => {
+      await waitFrames(4)
+      await sleep(ms)
+      await waitFrames(2)
+      updateChrome()
+    }
+
+    const elementScreenRect = (doc, el) => {
+      const frame = doc?.defaultView?.frameElement
+      if (!frame || !el) return null
+      const fRect = frame.getBoundingClientRect()
+      const rects = el.getClientRects()
+      const eRect = Array.from(rects).find(r => r.width > 0 && r.height > 0) || el.getBoundingClientRect()
+      if (!eRect || (eRect.width <= 0 && eRect.height <= 0)) return null
+      return {
+        left: fRect.left + eRect.left,
+        top: fRect.top + eRect.top,
+        right: fRect.left + eRect.right,
+        bottom: fRect.top + eRect.bottom,
+        width: eRect.width,
+        height: eRect.height,
+        cx: fRect.left + eRect.left + eRect.width / 2,
+        cy: fRect.top + eRect.top + eRect.height / 2,
+      }
+    }
+
+    const isRectInHostViewport = (rect, hostRect, tol = 2) => {
+      if (!rect || !hostRect) return false
+      return (
+        rect.right > hostRect.left + tol &&
+        rect.left < hostRect.right - tol &&
+        rect.bottom > hostRect.top + tol &&
+        rect.top < hostRect.bottom - tol
+      )
+    }
+
+    const inspectDocumentView = () => {
+      const host = document.getElementById('viewer-host')
+      const hostRect = host.getBoundingClientRect()
+      const active = getActiveContent()
+      if (!active || !active.doc) {
+        return {
+          ok: false,
+          error: 'No active foliate-js document loaded',
+        }
+      }
+      const { doc, index } = active
+      const section = mainView.book.sections[index]
+      const loc = mainView.lastLocation || {}
+      const visibleRangeText = (loc.range?.toString?.() || '').trim()
+
+      // Gather visible text nodes & elements intersecting host viewport
+      const overflowItems = []
+      const brokenImages = []
+      const clippedImages = []
+      const visibleLines = []
+      const visibleHeadings = []
+      let visibleImgCount = 0
+      let visibleFnBtns = 0
+      let visibleXrayBtns = 0
+      let visibleIndexLinks = 0
+
+      const checkElements = doc.body
+        ? Array.from(doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, pre, table, figure, img, svg, a.fn-btn, a.xray-btn, a.xray-ref-link'))
+        : []
+
+      for (const el of checkElements) {
+        const style = doc.defaultView.getComputedStyle(el)
+        if (style.display === 'none' || style.visibility === 'hidden') continue
+        const sRect = elementScreenRect(doc, el)
+        if (!sRect) continue
+        if (!isRectInHostViewport(sRect, hostRect, 1)) continue
+
+        const tag = el.tagName.toLowerCase()
+        const text = (el.textContent || '').trim()
+
+        if (tag === 'img') {
+          visibleImgCount++
+          if (!el.complete || el.naturalWidth === 0) {
+            brokenImages.push({
+              src: el.getAttribute('src') || '',
+              alt: el.getAttribute('alt') || '',
+            })
+          } else {
+            if (
+              sRect.width > hostRect.width + 6 ||
+              sRect.height > hostRect.height + 6 ||
+              sRect.left < hostRect.left - 8 ||
+              sRect.right > hostRect.right + 8 ||
+              sRect.top < hostRect.top - 8 ||
+              sRect.bottom > hostRect.bottom + 8
+            ) {
+              clippedImages.push({
+                src: el.getAttribute('src') || '',
+                width: Math.round(sRect.width),
+                height: Math.round(sRect.height),
+                hostWidth: Math.round(hostRect.width),
+                hostHeight: Math.round(hostRect.height),
+              })
+            }
+          }
+          continue
+        }
+
+        if (tag === 'svg') {
+          visibleImgCount++
+          continue
+        }
+
+        if (tag === 'a') {
+          if (el.classList.contains('fn-btn')) visibleFnBtns++
+          if (el.classList.contains('xray-btn')) visibleXrayBtns++
+          if (el.classList.contains('xray-ref-link')) visibleIndexLinks++
+          continue
+        }
+
+        if (['h1', 'h2', 'h3', 'h4'].includes(tag) && text) {
+          visibleHeadings.push(text)
+        }
+        if (text) {
+          for (const ln of text.split(/\r?\n/)) {
+            const t = ln.trim()
+            if (t) visibleLines.push(t)
+          }
+        }
+
+        // Element-level horizontal overflow check (safe under CSS multi-column pagination)
+        const isContainer = ['p', 'h1', 'h2', 'h3', 'h4', 'li', 'blockquote', 'pre', 'table', 'figure'].includes(tag)
+        if (isContainer) {
+          if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 6) {
+            overflowItems.push({
+              tag,
+              scrollWidth: Math.round(el.scrollWidth),
+              clientWidth: Math.round(el.clientWidth),
+              sample: text.slice(0, 60),
+            })
+          } else if (sRect.width > hostRect.width + 8) {
+            overflowItems.push({
+              tag,
+              rectWidth: Math.round(sRect.width),
+              hostWidth: Math.round(hostRect.width),
+              sample: text.slice(0, 60),
+            })
+          }
+        }
+      }
+
+      const combinedText = visibleRangeText || visibleLines.join(' ')
+      const nonWsChars = combinedText.replace(/\s+/g, '').length
+      const isBlank = nonWsChars === 0 && visibleImgCount === 0
+
+      // Dead print-book TOC check in body chapters
+      const isXrayIndex = doc.body?.classList?.contains('xray-index') || false
+      let dotLeaderCount = 0
+      for (const ln of visibleLines) {
+        if (DOT_LEADER_RE.test(ln)) dotLeaderCount++
+      }
+      const hasTocHeading = visibleHeadings.some(h => TOC_HEADING_RE.test(h))
+      const deadTocDetected = !isXrayIndex && (
+        dotLeaderCount >= 3 ||
+        (hasTocHeading && (doc.querySelectorAll('a[href]').length < 3))
+      )
+
+      const firstHeading = (doc.querySelector('h1, h2, title')?.textContent || '').trim()
+
+      return {
+        ok: true,
+        sectionIndex: index,
+        sectionHref: section?.id || '',
+        page: mainView.renderer.page ?? 0,
+        pages: mainView.renderer.pages ?? 0,
+        fraction: loc.fraction ?? 0,
+        tocLabel: loc.tocItem?.label || '',
+        docTitle: doc.title || '',
+        firstHeading,
+        visibleHeadings: visibleHeadings.slice(0, 5),
+        visibleTextSample: combinedText.slice(0, 220),
+        nonWsChars,
+        visibleImgCount,
+        isBlank,
+        overflowCount: overflowItems.length,
+        overflowItems: overflowItems.slice(0, 5),
+        brokenImages,
+        clippedImages,
+        deadTocDetected,
+        dotLeaderCount,
+        visibleFnBtns,
+        visibleXrayBtns,
+        visibleIndexLinks,
+        isXrayIndex,
+      }
+    }
+
+    const inspectCoverOverlay = () => {
+      const overlay = document.getElementById('cover-overlay')
+      const img = document.getElementById('cover-img')
+      if (!overlay.classList.contains('visible')) {
+        return { visible: false }
+      }
+      const oRect = overlay.getBoundingClientRect()
+      const iRect = img.getBoundingClientRect()
+      const broken = !img.complete || img.naturalWidth === 0
+      const aspectRatio = img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0
+      const renderedRatio = iRect.height > 0 ? iRect.width / iRect.height : 0
+      const ratioDistortion = aspectRatio > 0 && renderedRatio > 0
+        ? Math.abs(aspectRatio - renderedRatio) / aspectRatio
+        : 0
+      const clipped = (
+        iRect.width > oRect.width + 4 ||
+        iRect.height > oRect.height + 4 ||
+        iRect.left < oRect.left - 4 ||
+        iRect.right > oRect.right + 4
+      )
+      return {
+        visible: true,
+        broken,
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+        renderedWidth: Math.round(iRect.width),
+        renderedHeight: Math.round(iRect.height),
+        ratioDistortion: Number(ratioDistortion.toFixed(4)),
+        clipped,
+      }
+    }
+
+    window.__FOLIO_QA__ = {
+      async openBook(bookUrl, opts = {}) {
+        closePopup()
+        const host = document.getElementById('viewer-host')
+        host.replaceChildren()
+        applyShellTheme(opts.theme || 'day', opts.fontScale || 1.0)
+
+        mainView = document.createElement('foliate-view')
+        host.appendChild(mainView)
+        await mainView.open(bookUrl)
+
+        if (opts.maxColumns) {
+          mainView.renderer.setAttribute('max-column-count', String(opts.maxColumns))
+        }
+        mainView.renderer.setAttribute('gap', '5%')
+        mainView.renderer.setAttribute('margin', '28px')
+
+        footnoteHandler = new FootnoteHandler()
+        footnoteHandler.addEventListener('before-render', e => {
+          const popupView = e.detail.view
+          closePopup()
+          activePopupView = popupView
+          const bodyEl = document.getElementById('footnote-body')
+          bodyEl.replaceChildren(popupView)
+          document.getElementById('footnote-backdrop').classList.add('open')
+          popupView.renderer.setAttribute('flow', 'scrolled')
+          popupView.renderer.setAttribute('margin', '8px')
+          popupView.addEventListener('load', () => {
+            applyViewStyles(popupView, true)
+          })
+          popupView.addEventListener('link', linkEvt => {
+            linkEvt.preventDefault()
+            const targetHref = linkEvt.detail?.href
+            closePopup()
+            if (targetHref) {
+              mainView.goTo(targetHref).catch(err => console.error(err))
+            }
+          })
+        })
+        footnoteHandler.addEventListener('render', e => {
+          const { view: popupView, href, type, target } = e.detail
+          activePopupView = popupView
+          activePopupMeta = { href, type }
+          const isXray = Boolean(target?.classList?.contains?.('xray-note-item'))
+          const titleEl = document.getElementById('footnote-title')
+          titleEl.textContent = isXray ? 'X-Ray（人物与专名注释）' : (type === 'footnote' ? '注释' : '参考说明')
+          applyViewStyles(popupView, true)
+        })
+
+        mainView.addEventListener('link', e => {
+          footnoteHandler.handle(mainView.book, e)
+        })
+        mainView.addEventListener('relocate', () => updateChrome())
+        mainView.addEventListener('load', () => {
+          applyViewStyles(mainView, false)
+        })
+
+        const title = formatLang(mainView.book.metadata?.title) || 'Untitled EPUB'
+        document.getElementById('top-title').textContent = title
+        document.title = title
+
+        await mainView.init({ showTextStart: false })
+        applyViewStyles(mainView, false)
+        await waitForSettle(300)
+
+        // Check cover image presence
+        const coverOverlay = document.getElementById('cover-overlay')
+        const coverImg = document.getElementById('cover-img')
+        coverOverlay.classList.remove('visible')
+        if (coverObjectUrl) {
+          URL.revokeObjectURL(coverObjectUrl)
+          coverObjectUrl = null
+        }
+
+        const firstView = inspectDocumentView()
+        const spineZeroHasImg = firstView.visibleImgCount > 0 || /cover/i.test(firstView.sectionHref || '')
+        let coverBlob = null
+        try {
+          coverBlob = await mainView.book.getCover?.()
+        } catch {}
+
+        if (coverBlob && !spineZeroHasImg) {
+          hasCoverImage = true
+          coverMode = 'metadata_cover'
+          coverObjectUrl = URL.createObjectURL(coverBlob)
+          await new Promise(resolve => {
+            coverImg.onload = () => resolve()
+            coverImg.onerror = () => resolve()
+            coverImg.src = coverObjectUrl
+          })
+          coverOverlay.classList.add('visible')
+          await waitFrames(3)
+        } else if (spineZeroHasImg) {
+          hasCoverImage = true
+          coverMode = 'spine_cover'
+        } else {
+          hasCoverImage = false
+          coverMode = 'first_page'
+        }
+
+        const toc = flattenTOC(mainView.book.toc || [])
+        const sections = (mainView.book.sections || []).map((s, idx) => ({
+          index: idx,
+          id: s.id || '',
+          linear: s.linear ?? 'yes',
+        }))
+
+        return {
+          title,
+          language: mainView.book.metadata?.language || '',
+          sectionCount: sections.length,
+          sections,
+          toc,
+          hasCoverImage,
+          coverMode,
+          coverOverlay: inspectCoverOverlay(),
+          initialView: firstView,
+        }
+      },
+
+      dismissCoverOverlay() {
+        document.getElementById('cover-overlay').classList.remove('visible')
+        return true
+      },
+
+      async setTheme(themeName, fontScale = 1.0) {
+        applyShellTheme(themeName, fontScale)
+        applyViewStyles(mainView, false)
+        applyViewStyles(activePopupView, true)
+        await waitForSettle(260)
+        return inspectDocumentView()
+      },
+
+      async goToHref(href) {
+        closePopup()
+        document.getElementById('cover-overlay').classList.remove('visible')
+        await mainView.goTo(href)
+        applyViewStyles(mainView, false)
+        await waitForSettle(260)
+        return inspectDocumentView()
+      },
+
+      async goToIndex(index) {
+        closePopup()
+        document.getElementById('cover-overlay').classList.remove('visible')
+        await mainView.goTo(index)
+        applyViewStyles(mainView, false)
+        await waitForSettle(260)
+        return inspectDocumentView()
+      },
+
+      async nextPage() {
+        const before = inspectDocumentView()
+        await mainView.next()
+        await waitForSettle(220)
+        const after = inspectDocumentView()
+        const moved = (
+          after.sectionIndex !== before.sectionIndex ||
+          after.page !== before.page ||
+          after.visibleTextSample !== before.visibleTextSample
+        )
+        return { moved, before, after }
+      },
+
+      async prevPage() {
+        const before = inspectDocumentView()
+        await mainView.prev()
+        await waitForSettle(220)
+        const after = inspectDocumentView()
+        const moved = (
+          after.sectionIndex !== before.sectionIndex ||
+          after.page !== before.page ||
+          after.visibleTextSample !== before.visibleTextSample
+        )
+        return { moved, before, after }
+      },
+
+      inspectCurrentView() {
+        return inspectDocumentView()
+      },
+
+      async findElementAcrossBook(selector) {
+        const sections = mainView?.book?.sections || []
+        for (let idx = 0; idx < sections.length; idx++) {
+          const s = sections[idx]
+          if (!s?.createDocument) continue
+          let doc = null
+          try {
+            doc = await s.createDocument()
+          } catch {
+            continue
+          }
+          const match = doc?.querySelector?.(selector)
+          if (match) {
+            return {
+              found: true,
+              sectionIndex: idx,
+              sectionHref: s.id || '',
+              text: (match.textContent || '').trim().slice(0, 80),
+              href: match.getAttribute?.('href') || '',
+              id: match.getAttribute?.('id') || '',
+            }
+          }
+        }
+        return { found: false }
+      },
+
+      async focusElementInSection(sectionIndex, selector) {
+        closePopup()
+        document.getElementById('cover-overlay').classList.remove('visible')
+        await mainView.goTo(sectionIndex)
+        applyViewStyles(mainView, false)
+        await waitForSettle(260)
+
+        const active = getActiveContent()
+        const doc = active?.doc
+        if (!doc) return { found: false, reason: 'No active doc' }
+        const el = doc.querySelector(selector)
+        if (!el) return { found: false, reason: `Selector ${selector} not found in section ${sectionIndex}` }
+
+        await mainView.renderer.scrollToAnchor(el, false)
+        await waitForSettle(260)
+
+        const hostRect = document.getElementById('viewer-host').getBoundingClientRect()
+        const rect = elementScreenRect(doc, el)
+        const inViewport = rect ? isRectInHostViewport(rect, hostRect, 0) : false
+        return {
+          found: true,
+          inViewport,
+          rect,
+          sectionIndex: active.index,
+          text: (el.textContent || '').trim().slice(0, 80),
+          href: el.getAttribute('href') || '',
+          id: el.getAttribute('id') || '',
+        }
+      },
+
+      async triggerElementClickFallback(selector) {
+        const active = getActiveContent()
+        const el = active?.doc?.querySelector(selector)
+        if (!el) return false
+        el.click()
+        await waitForSettle(350)
+        return true
+      },
+
+      async inspectPopup() {
+        const backdrop = document.getElementById('footnote-backdrop')
+        if (!backdrop.classList.contains('open')) {
+          return { open: false }
+        }
+        await waitForSettle(300)
+        const card = document.getElementById('footnote-card')
+        const cardRect = card.getBoundingClientRect()
+        const vw = window.innerWidth
+        const vh = window.innerHeight
+        const overflowsViewport = (
+          cardRect.left < -2 ||
+          cardRect.right > vw + 2 ||
+          cardRect.top < -2 ||
+          cardRect.bottom > vh + 2
+        )
+
+        const popupContent = activePopupView?.renderer?.getContents?.()?.[0]
+        const pDoc = popupContent?.doc || null
+        const text = (pDoc?.body?.innerText || pDoc?.body?.textContent || '').trim()
+        const backLink = pDoc?.querySelector?.('a.back-link, a[role="doc-backlink"]') || null
+        const indexLink = pDoc?.querySelector?.('a.index-link') || null
+        const backRect = backLink ? elementScreenRect(pDoc, backLink) : null
+        const indexRect = indexLink ? elementScreenRect(pDoc, indexLink) : null
+
+        return {
+          open: true,
+          href: activePopupMeta?.href || '',
+          type: activePopupMeta?.type || '',
+          text: text.slice(0, 400),
+          textLength: text.length,
+          cardRect: {
+            left: Math.round(cardRect.left),
+            top: Math.round(cardRect.top),
+            width: Math.round(cardRect.width),
+            height: Math.round(cardRect.height),
+          },
+          viewport: { width: vw, height: vh },
+          overflowsViewport,
+          hasBackLink: Boolean(backLink),
+          backLinkHref: backLink?.getAttribute('href') || '',
+          backLinkRect: backRect,
+          hasIndexLink: Boolean(indexLink),
+          indexLinkHref: indexLink?.getAttribute('href') || '',
+          indexLinkRect: indexRect,
+        }
+      },
+
+      async clickPopupBackLink() {
+        const popupContent = activePopupView?.renderer?.getContents?.()?.[0]
+        const pDoc = popupContent?.doc || null
+        const backLink = pDoc?.querySelector?.('a.back-link, a[role="doc-backlink"]') || null
+        if (!backLink) {
+          closePopup()
+          return { clicked: false, closed: true }
+        }
+        backLink.click()
+        await waitForSettle(300)
+        const stillOpen = document.getElementById('footnote-backdrop').classList.contains('open')
+        return {
+          clicked: true,
+          closed: !stillOpen,
+          view: inspectDocumentView(),
+        }
+      },
+
+      closePopup() {
+        closePopup()
+        return true
+      },
+    }
+  </script>
+</body>
+</html>

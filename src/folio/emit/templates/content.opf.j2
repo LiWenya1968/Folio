@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf"
+         xmlns:dc="http://purl.org/dc/elements/1.1/"
+         version="3.0"
+         unique-identifier="book-id"
+         xml:lang="{{ book.language }}">
+  <metadata>
+    <dc:identifier id="book-id">{{ book.identifier }}</dc:identifier>
+    <dc:title>{{ book.title }}</dc:title>
+    <dc:language>{{ book.language }}</dc:language>
+{% if book.author %}
+    <dc:creator>{{ book.author }}</dc:creator>
+{% endif %}
+{% if book.publisher %}
+    <dc:publisher>{{ book.publisher }}</dc:publisher>
+{% endif %}
+{% if book.description %}
+    <dc:description>{{ book.description }}</dc:description>
+{% endif %}
+    <meta property="dcterms:modified">{{ modified_iso }}</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="base-css" href="styles/base.css" media-type="text/css"/>
+{% for img in images %}
+    <item id="{{ img.item_id }}" href="{{ img.href }}" media-type="{{ img.media_type }}"{% if img.is_cover %} properties="cover-image"{% endif %}/>
+{% endfor %}
+{% for ch in chapters %}
+    <item id="{{ ch.item_id }}" href="{{ ch.href }}" media-type="application/xhtml+xml"/>
+{% endfor %}
+{% if xray_index %}
+    <item id="{{ xray_index.item_id }}" href="{{ xray_index.href }}" media-type="application/xhtml+xml"/>
+{% endif %}
+  </manifest>
+  <spine>
+{% if inline_toc %}
+    <itemref idref="nav"/>
+{% endif %}
+{% for ch in chapters %}
+    <itemref idref="{{ ch.item_id }}"/>
+{% endfor %}
+{% if xray_index %}
+    <itemref idref="{{ xray_index.item_id }}"/>
+{% endif %}
+  </spine>
+</package>
