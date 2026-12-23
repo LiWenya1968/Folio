@@ -3,6 +3,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#许可协议与依赖红线)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-green.svg)](#环境要求)
 
+**只有本段是人写的**做这个插件是因为zlibrary上一些书读起来排版让人很难受，而且手机和**67**英寸阅读器读pdf很不适合，而且外文书看了烧心。用安卓模型直出epub又经常丢目录、丢图、乱断句断章，或者把页码留在正文里搞出一堆67；又记不住人名，所以让antigravity给我搞了这么一个插件，不会编程所以也没有review过，如果它碰巧能解决你的问题就最好。
+
 **Folio** 是一款采用宽松开源协议（MIT / Apache-2.0 / BSD / PSF）的文史电子书整理与翻译工具，同时提供 **Google Antigravity 插件**。它以本地 SQLite 作为统一中间库，支持从 EPUB、文字版 PDF 与扫描版/竖排 PDF 提取内容，按需整理统一译名表和 X-Ray（人物与专名注释），最后生成适合手机和电纸书阅读的标准横排 EPUB 3。
 
 ---
