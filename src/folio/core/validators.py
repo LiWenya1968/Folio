@@ -49,6 +49,27 @@ BARE_PAGE_NUM_RE = re.compile(r"^\d{1,4}$")
 
 WHITESPACE_RE = re.compile(r"\s+")
 
+# Literal escape residue that LLMs sometimes double-escape into JSON/text (`\n`, `\r`, `\t`, `/n`).
+# The `/n` branch avoids matching URLs or file paths like `/nav`, `http://host/n`, or `a/n`.
+LITERAL_ESCAPE_RE = re.compile(r"(?:\\[nrt]|(?<![A-Za-z0-9_/:.-])/n(?![A-Za-z0-9_/]))")
+
+# Leaked translation micro-batch anchor IDs (`[P0001]`, `[P0012]`)
+ANCHOR_LEAK_RE = re.compile(r"\[P\d{4}\]")
+
+# Residual OCR footnote-bleed bracket notes or stray OCR footnote asterisks glued to CJK text
+OCR_BLEED_NOTE_RE = re.compile(
+    r"(?:〔\s*(?:原书残注|原注|另注|接前|接上注|下接|原文模糊|原文印迹模糊)[^〕]{0,120}〕"
+    r"|（\s*(?:原书残注|原注\s*\d*[：:]|接脚注|接上注|下接原注)[^）]{0,120}）)"
+)
+STRAY_CJK_ASTERISK_RE = re.compile(
+    r"(?<=[\u4e00-\u9fff》」”）])\*+(?=[，。；：、？！\u4e00-\u9fff《「“（\s]|$)"
+)
+CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+TRAILING_FN_NUM_RE = re.compile(r"(?:\[\d+\]|\d+)$")
+TRAILING_BACKLINK_RE = re.compile(r"(?:\s*[↩↑←]\s*|返回正文\s*)+$")
+BARE_CJK_END_RE = re.compile(r"[\u4e00-\u9fff]$")
+CONTINUATION_START_RE = re.compile(r"^[\u4e00-\u9fff，。；：、”』」》）]")
+
 DEFAULT_MAX_ZIP_XML_BYTES = 20 * 1024 * 1024  # 20 MB per XML/XHTML/CSS entry
 DEFAULT_MAX_ZIP_ASSET_BYTES = 50 * 1024 * 1024  # 50 MB per binary image entry
 DEFAULT_MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024  # 512 MB total uncompressed read budget
@@ -457,6 +478,35 @@ def validate_translation_batch(
         src_text = node.text
         out_norm = normalize_middots(out_text)
 
+        # Reject literal escape leaks (`\n`, `\r`, `\t`, stray `/n`) unless present in source
+        esc_match = LITERAL_ESCAPE_RE.search(out_text)
+        if esc_match is not None and LITERAL_ESCAPE_RE.search(src_text) is None:
+            issues.append(
+                ValidationIssue(
+                    code="TRANSLATION_LITERAL_ESCAPE",
+                    message=(
+                        f"Node {node.node_id} contains literal escape residue "
+                        f"{esc_match.group(0)!r}; emit real newline characters instead of "
+                        "double-escaped '\\n' or '/n'"
+                    ),
+                    location=node.node_id,
+                )
+            )
+
+        # Reject leaked micro-batch anchor tags (`[P0001]`) unless present in source
+        anchor_match = ANCHOR_LEAK_RE.search(out_text)
+        if anchor_match is not None and ANCHOR_LEAK_RE.search(src_text) is None:
+            issues.append(
+                ValidationIssue(
+                    code="TRANSLATION_ANCHOR_LEAK",
+                    message=(
+                        f"Node {node.node_id} leaked batch anchor marker {anchor_match.group(0)!r} "
+                        "into translated text"
+                    ),
+                    location=node.node_id,
+                )
+            )
+
         # Enforce footnote placeholder preservation when input carries `[[FN:<label>]]` markers
         src_fn_markers = [m.group(1).strip() for m in _FN_PLACEHOLDER_RE.finditer(src_text)]
         if src_fn_markers:
@@ -696,6 +746,13 @@ def validate_epub(
         "nav_spine_count": 0,
         "images_in_manifest": 0,
         "image_elements": 0,
+        "literal_escapes": 0,
+        "raw_newlines": 0,
+        "broken_paragraphs": 0,
+        "giant_paragraphs": 0,
+        "ocr_bleeds": 0,
+        "footnote_clusters": 0,
+        "unbalanced_quotes": 0,
     }
 
     if not path.is_file():
@@ -1262,6 +1319,14 @@ def validate_epub(
                             location=front_href,
                         )
                     )
+
+            # 9. Non-epubcheck content, newline, segmentation, and footnote hygiene audit
+            _audit_epub_content_hygiene(
+                parsed_docs=parsed_docs,
+                spine_content_hrefs=spine_content_hrefs,
+                issues=issues,
+                stats=stats,
+            )
     except ZipBombError as exc:
         issues.append(
             ValidationIssue(
@@ -1276,3 +1341,257 @@ def validate_epub(
         issues=issues,
         stats=stats,
     )
+
+
+def _strip_fn_button_text(el: etree._Element) -> str:
+    """Extract text from a block element excluding `.fn-btn` capsule labels."""
+    parts: list[str] = []
+
+    def _walk(node: etree._Element) -> None:
+        if _local_tag(node) == "a" and _has_class(node, "fn-btn"):
+            if node.tail:
+                parts.append(node.tail)
+            return
+        if node.text:
+            parts.append(node.text)
+        for child in node:
+            _walk(child)
+        if node.tail and node is not el:
+            parts.append(node.tail)
+
+    _walk(el)
+    return "".join(parts)
+
+
+def _has_trailing_footnote_cluster(el: etree._Element, min_cluster: int = 3) -> int:
+    """Count consecutive `.fn-btn` anchors clustered at the end of `el` with no text between."""
+    children = list(el)
+    if len(children) < min_cluster:
+        return 0
+    count = 0
+    for child in reversed(children):
+        if _local_tag(child) == "a" and _has_class(child, "fn-btn"):
+            if count > 0 and (child.tail or "").strip():
+                break
+            count += 1
+        else:
+            break
+    return count if count >= min_cluster else 0
+
+
+def _audit_epub_content_hygiene(
+    *,
+    parsed_docs: dict[str, etree._Element],
+    spine_content_hrefs: Sequence[str],
+    issues: list[ValidationIssue],
+    stats: dict[str, Any],
+) -> None:
+    """Check reading-quality issues invisible to epubcheck (escapes, breaks, segmentation)."""
+    for href in spine_content_hrefs:
+        doc = parsed_docs.get(href)
+        if doc is None:
+            continue
+        body = doc.find(f".//{{{XHTML_NS}}}body")
+        if body is None:
+            continue
+        if _has_epub_type(body, "index") or href.endswith("xray_index.xhtml"):
+            continue
+
+        body_paras: list[tuple[etree._Element, str]] = []
+        footnote_blocks: list[tuple[str, etree._Element, str]] = []
+
+        for elem in body.iter():
+            tag = _local_tag(elem)
+            if tag == "aside" and _has_epub_type(elem, "footnote"):
+                aid = elem.get("id") or ""
+                p_children = [c for c in elem if _local_tag(c) == "p"]
+                if p_children:
+                    for p_el in p_children:
+                        raw_t = "".join(p_el.itertext())
+                        footnote_blocks.append((aid, p_el, raw_t))
+                else:
+                    footnote_blocks.append((aid, elem, "".join(elem.itertext())))
+                continue
+
+            if tag == "p":
+                # Skip <p> inside footnote <aside> (audited in footnote_blocks)
+                parent = elem.getparent()
+                in_aside = False
+                while parent is not None:
+                    if _local_tag(parent) == "aside":
+                        in_aside = True
+                        break
+                    parent = parent.getparent()
+                if not in_aside:
+                    body_paras.append((elem, _strip_fn_button_text(elem)))
+
+        # Audit all text blocks (body paragraphs + footnotes) for escapes, raw newlines, OCR bleeds
+        all_blocks: list[tuple[str, str, etree._Element, str]] = [
+            ("body", f"{href}#p{idx + 1}", el, txt) for idx, (el, txt) in enumerate(body_paras)
+        ] + [
+            ("footnote", f"{href}#{aid}" if aid else href, el, txt)
+            for aid, el, txt in footnote_blocks
+        ]
+
+        for kind, loc, el, raw_txt in all_blocks:
+            stripped = raw_txt.strip()
+            if not stripped:
+                continue
+
+            # 1. Hard error: literal `\n`, `\r`, `\t`, or stray `/n` visible to readers
+            esc = LITERAL_ESCAPE_RE.search(stripped)
+            if esc is not None:
+                stats["literal_escapes"] += 1
+                issues.append(
+                    ValidationIssue(
+                        code="LITERAL_ESCAPE_RESIDUE",
+                        severity="error",
+                        message=(
+                            f"Visible literal escape {esc.group(0)!r} in {kind} block "
+                            f"(sample={stripped[:60]!r})"
+                        ),
+                        location=loc,
+                    )
+                )
+
+            # 2. Warning: unconverted multi-line raw `\n` inside `<p>` (collapses to space in HTML)
+            if "\n" in stripped and not any(_local_tag(ch) == "br" for ch in el.iter()):
+                non_empty_lines = [ln for ln in stripped.splitlines() if ln.strip()]
+                if len(non_empty_lines) > 1:
+                    stats["raw_newlines"] += 1
+                    issues.append(
+                        ValidationIssue(
+                            code="RAW_NEWLINE_IN_BLOCK",
+                            severity="warning",
+                            message=(
+                                f"Raw multi-line newline ({len(non_empty_lines)} lines) inside "
+                                f"{kind} <p> without <br/>; HTML will collapse line breaks"
+                            ),
+                            location=loc,
+                        )
+                    )
+
+            # 3. Warning: OCR footnote bleed notes or stray inline OCR asterisks
+            bleed = OCR_BLEED_NOTE_RE.search(stripped)
+            ast_hit = STRAY_CJK_ASTERISK_RE.search(stripped)
+            if bleed is not None or ast_hit is not None:
+                stats["ocr_bleeds"] += 1
+                sample_txt = bleed.group(0)[:60] if bleed is not None else stripped[:60]
+                issues.append(
+                    ValidationIssue(
+                        code="OCR_BLEED_RESIDUE",
+                        severity="warning",
+                        message=f"Residual OCR/footnote bleed artifact in {kind}: {sample_txt!r}",
+                        location=loc,
+                    )
+                )
+
+        # 4. Body-specific checks: giant paragraphs, footnote clusters, broken splits, quotes
+        body_clean = [TRAILING_FN_NUM_RE.sub("", txt.strip()).strip() for _, txt in body_paras]
+        for idx, ((el, _), text) in enumerate(zip(body_paras, body_clean, strict=False)):
+            loc = f"{href}#p{idx + 1}"
+            if not text:
+                continue
+
+            cjk_len = len(CJK_CHAR_RE.findall(text))
+            if cjk_len >= 1200 or len(text) >= 4000:
+                stats["giant_paragraphs"] += 1
+                issues.append(
+                    ValidationIssue(
+                        code="GIANT_PARAGRAPH",
+                        severity="warning",
+                        message=(
+                            f"Over-merged wall-of-text paragraph ({len(text)} chars, "
+                            f"{cjk_len} CJK) harms mobile readability"
+                        ),
+                        location=loc,
+                    )
+                )
+
+            cluster_n = _has_trailing_footnote_cluster(el, min_cluster=3)
+            if cluster_n:
+                stats["footnote_clusters"] += 1
+                issues.append(
+                    ValidationIssue(
+                        code="FOOTNOTE_CLUSTER",
+                        severity="warning",
+                        message=(
+                            f"{cluster_n} footnote capsules stacked consecutively at end of "
+                            "paragraph; consider relocating refs closer to annotated clauses"
+                        ),
+                        location=loc,
+                    )
+                )
+
+            # Unbalanced quotes / brackets (allowing multi-paragraph opening quotes)
+            open_q = text.count("“")
+            close_q = text.count("”")
+            next_text = body_clean[idx + 1] if idx + 1 < len(body_clean) else ""
+            is_multi_para_quote_open = (open_q == close_q + 1) and next_text.startswith("“")
+            if open_q != close_q and not is_multi_para_quote_open:
+                stats["unbalanced_quotes"] += 1
+                issues.append(
+                    ValidationIssue(
+                        code="UNBALANCED_QUOTES",
+                        severity="warning",
+                        message=(
+                            f"Unbalanced double quotes in paragraph (“={open_q}, ”={close_q}; "
+                            f"sample={text[:50]!r})"
+                        ),
+                        location=loc,
+                    )
+                )
+
+            # Mid-sentence / mid-quote broken paragraph split
+            if idx + 1 < len(body_clean) and next_text:
+                next_open_q = next_text.count("“")
+                next_close_q = next_text.count("”")
+                mid_quote_break = (
+                    open_q > close_q
+                    and not next_text.startswith("“")
+                    and next_close_q > next_open_q
+                )
+                bare_cjk_split = (
+                    len(text) >= 12
+                    and BARE_CJK_END_RE.search(text) is not None
+                    and CONTINUATION_START_RE.search(next_text) is not None
+                    and (
+                        len(text) >= 24
+                        or len(next_text) >= 24
+                        or any(p in text for p in ("，", "。", "：", "“", "”"))
+                    )
+                )
+                if mid_quote_break or bare_cjk_split:
+                    stats["broken_paragraphs"] += 1
+                    issues.append(
+                        ValidationIssue(
+                            code="BROKEN_PARAGRAPH_SPLIT",
+                            severity="warning",
+                            message=(
+                                f"Likely mid-sentence paragraph break between p{idx + 1} "
+                                f"(...{text[-22:]!r}) and p{idx + 2} ({next_text[:22]!r}...)"
+                            ),
+                            location=loc,
+                        )
+                    )
+
+        # 5. Footnote unbalanced quote check
+        for aid, _, raw_txt in footnote_blocks:
+            clean_fn = TRAILING_BACKLINK_RE.sub("", raw_txt.strip()).strip()
+            if not clean_fn:
+                continue
+            open_q = clean_fn.count("“")
+            close_q = clean_fn.count("”")
+            if open_q != close_q:
+                stats["unbalanced_quotes"] += 1
+                issues.append(
+                    ValidationIssue(
+                        code="UNBALANCED_QUOTES",
+                        severity="warning",
+                        message=(
+                            f"Unbalanced double quotes in footnote (“={open_q}, ”={close_q}; "
+                            f"sample={clean_fn[:50]!r})"
+                        ),
+                        location=f"{href}#{aid}" if aid else href,
+                    )
+                )

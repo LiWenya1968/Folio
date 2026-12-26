@@ -146,6 +146,29 @@ def render_qa_markdown(report: ReaderQAReport) -> str:
             )
         lines.append("")
 
+    if report.validation.issues:
+        val_errors = [i for i in report.validation.issues if i.severity == "error"]
+        val_warns = [i for i in report.validation.issues if i.severity != "error"]
+        lines.extend(
+            [
+                "## 结构与文本质量检查（`validate_epub` / `epubcheck` 盲区）",
+                "",
+                f"- **错误 (ERROR)**: {len(val_errors)} 条 · "
+                f"**告警 (WARNING)**: {len(val_warns)} 条",
+                "",
+            ]
+        )
+        for item in report.validation.issues[:25]:
+            loc_tag = f" (`{item.location}`)" if item.location else ""
+            lines.append(
+                f"- **{item.severity.upper()}** `{item.code}`: {item.message}{loc_tag}"
+            )
+        if len(report.validation.issues) > 25:
+            lines.append(
+                f"- *…其余 {len(report.validation.issues) - 25} 条详见 `qa_report.json`。*"
+            )
+        lines.append("")
+
     if report.dom_issues:
         lines.extend(["## 自动化检查问题", ""])
         for item in report.dom_issues:
