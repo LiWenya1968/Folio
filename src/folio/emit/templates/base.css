@@ -150,6 +150,10 @@ aside.xray-note-item p {
   text-indent: 0;
 }
 
+aside.footnote-item p + p {
+  margin-top: 0.35em;
+}
+
 .note-label {
   font-weight: 700;
   margin-right: 0.25em;

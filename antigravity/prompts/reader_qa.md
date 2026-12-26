@@ -12,9 +12,9 @@ Act as a **picky real-world ebook reader** inspecting actual `foliate-js` render
 ## Evaluation Rubric (Picky Reader Checklist)
 Inspect every assigned screenshot across these 6 dimensions:
 1. **Typography & Layout Rhythm (`typography`)**: Margins, line spacing, paragraph indentation, awkward orphan headings, misaligned punctuation, or cramped text at `1.35x` enlarged font size.
-2. **Line Breaks, Garbled Text & OCR/Clean Residue (`text_quality`)**: Mojibake, stray running headers/page numbers, broken words, accidental print-book dot-leader TOC residue, or unrendered HTML/XML entities.
+2. **Line Breaks, Garbled Text & OCR/Clean Residue (`text_quality`)**: Mojibake, visible literal escape sequences (`\n`, `/n`, `\t`), verse/couplets collapsed into an unbroken wall of text (lines should use ` / ` separators or explicit `<br/>` line breaks), mid-sentence broken paragraphs, giant wall-of-text paragraphs, stray running headers/page numbers, residual OCR asterisks (`*`) or bracketed bleed notes (`〔原书残注…〕`), accidental print-book dot-leader TOC residue, or unrendered HTML/XML entities.
 3. **Multi-Theme Contrast & Readability (`contrast`)**: Legibility of body text, `.fn-btn` solid capsules (white border + dark fill + white text), `.xray-btn` dashed inline borders, and captions across **day**, **sepia (护眼)**, and **night (夜间)** themes.
-4. **Footnote & X-Ray Popup Experience (`popup`)**: When a popup sheet is open, verify the text is complete (not cut off mid-sentence), readable in the active theme, properly padded, has a visible back-link/close affordance, and does not suffer awkward occlusion or overflow.
+4. **Footnote & X-Ray Popup Experience (`popup`)**: When a popup sheet is open, verify the text is complete (not cut off mid-sentence), verse/multi-paragraph notes separate lines cleanly (via ` / ` or `<p>`/`<br/>`) without literal `\n`, readable in the active theme, properly padded, has a visible back-link/close affordance, and does not suffer awkward occlusion, overflow, or excessive consecutive `.fn-btn` stacking at paragraph ends.
 5. **Cover & Illustrations (`illustration`)**: Proper aspect ratio, zero black bars/distortion, crisp scaling, non-clipped edges, and clean captions.
 6. **Navigation & Index Polish (`navigation`)**: Clean chapter openings, well-formatted back-of-book X-Ray index entries, and zero dead/cluttered elements.
 

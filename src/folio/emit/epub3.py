@@ -63,6 +63,7 @@ class _FootnoteView:
     label: str
     text: str
     back_ref_ids: list[str] = field(default_factory=list)
+    paragraphs_html: str = ""
 
 
 @dataclass
@@ -205,18 +206,33 @@ def _build_inline_block_xml(
                 return sp
         return None
 
+    def _append_plain(piece: str) -> None:
+        if not piece:
+            return
+        if len(el) == 0:
+            el.text = (el.text or "") + piece
+        else:
+            last_child = el[-1]
+            last_child.tail = (last_child.tail or "") + piece
+
     def _append_text(chunk: str, span_tag: str | None) -> None:
         if not chunk:
             return
+        normalized = chunk.replace("\r\n", "\n").replace("\r", "\n")
+        lines = normalized.split("\n")
         if span_tag is not None:
             sub = etree.SubElement(el, span_tag)
-            sub.text = chunk
+            sub.text = lines[0]
+            for line_part in lines[1:]:
+                br = etree.SubElement(sub, "br")
+                if line_part:
+                    br.tail = line_part
             return
-        if len(el) == 0:
-            el.text = (el.text or "") + chunk
-        else:
-            last_child = el[-1]
-            last_child.tail = (last_child.tail or "") + chunk
+        _append_plain(lines[0])
+        for line_part in lines[1:]:
+            br = etree.SubElement(el, "br")
+            if line_part:
+                br.tail = line_part
 
     # Emit insertions at offset 0 before text
     if 0 in ins_by_pos:
@@ -264,6 +280,55 @@ def _make_pill_anchor(
     a.set("role", "doc-noteref")
     a.text = label
     return a
+
+
+def _render_footnote_paragraphs_html(
+    label: str,
+    text: str,
+    back_ref_ids: list[str],
+) -> str:
+    """Render footnote text into one or more well-formed `<p>` elements preserving newlines.
+
+    - Blank lines (`\\n\\n`) split into separate `<p>` blocks inside `<aside epub:type="footnote">`.
+    - Single newlines (`\\n`) inside a paragraph emit XHTML `<br/>` elements so verse/couplets
+      do not collapse into spaces.
+    """
+    normalized = _clean_xml_text(text).replace("\r\n", "\n").replace("\r", "\n").strip()
+    para_chunks = [p.strip() for p in re.split(r"\n\s*\n+", normalized) if p.strip()] or [""]
+    rendered_paras: list[str] = []
+
+    for idx, chunk in enumerate(para_chunks):
+        p = etree.Element("p")
+        lines = chunk.split("\n")
+        if idx == 0:
+            span = etree.SubElement(p, "span")
+            span.set("class", "note-label")
+            span.text = f"{_clean_xml_text(label)}."
+            span.tail = f" {lines[0]}" if lines[0] else ""
+        else:
+            p.text = lines[0]
+
+        for line_part in lines[1:]:
+            br = etree.SubElement(p, "br")
+            if line_part:
+                br.tail = line_part
+
+        if idx == len(para_chunks) - 1:
+            for ref_id in back_ref_ids:
+                if len(p) == 0:
+                    p.text = (p.text or "") + " "
+                else:
+                    p[-1].tail = (p[-1].tail or "") + " "
+                a = etree.SubElement(p, "a")
+                a.set("class", "back-link")
+                a.set("href", f"#{ref_id}")
+                a.set("role", "doc-backlink")
+                a.set("aria-label", "返回正文")
+                a.text = "↩"
+
+        rendered_paras.append(etree.tostring(p, encoding="unicode"))
+
+    return "\n      ".join(rendered_paras)
 
 
 def _prepare_xray_matching(
@@ -705,6 +770,12 @@ def compile_epub3(
                 )
 
         ordered_footnotes = [ch_footnotes[aid] for aid in ch_footnote_order]
+        for fn_view in ordered_footnotes:
+            fn_view.paragraphs_html = _render_footnote_paragraphs_html(
+                fn_view.label,
+                fn_view.text,
+                fn_view.back_ref_ids,
+            )
         total_fn_written += len(ordered_footnotes)
 
         # In document mode, track every chapter where each entity unambiguously appears so

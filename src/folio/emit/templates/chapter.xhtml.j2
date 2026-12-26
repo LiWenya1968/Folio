@@ -24,7 +24,7 @@
     <h2 class="notes-heading">注释</h2>
 {% for fn in chapter.footnotes %}
     <aside id="{{ fn.aside_id }}" class="footnote-item" epub:type="footnote" role="doc-footnote">
-      <p><span class="note-label">{{ fn.label }}.</span> {{ fn.text }}{% for ref_id in fn.back_ref_ids %} <a class="back-link" href="#{{ ref_id }}" role="doc-backlink" aria-label="返回正文">↩</a>{% endfor %}</p>
+      {{ fn.paragraphs_html | safe }}
     </aside>
 {% endfor %}
   </section>

@@ -273,6 +273,7 @@ def _group_chars_into_lines(
 
     clusters: list[list[_CharGlyph]] = []
     cluster_bounds: list[tuple[float, float]] = []  # (min_top, max_bottom)
+    cluster_ref_sizes: list[float] = []
 
     for g in glyphs:
         g_mid = (g.top + g.bottom) / 2.0
@@ -280,14 +281,31 @@ def _group_chars_into_lines(
         best_idx = -1
         best_dist = 1e9
         for idx, (c_top, c_bot) in enumerate(cluster_bounds):
-            c_h = max(c_bot - c_top, g.size, 6.0)
-            # Allow slightly raised superscripts (up to 0.45 * line height above line top)
-            # to attach to their parent body line!
-            expanded_top = c_top - 0.45 * c_h
-            expanded_bot = c_bot + 0.25 * c_h
-            if expanded_top <= g_mid <= expanded_bot:
-                # Prefer closer vertical overlap
-                dist = abs(g_mid - (c_top + c_bot) / 2.0)
+            c_h = max(c_bot - c_top, 6.0)
+            c_mid = (c_top + c_bot) / 2.0
+            c_ref = cluster_ref_sizes[idx]
+            is_sup_glyph = g.size < 0.80 * c_ref
+            is_sup_cluster = c_ref < 0.80 * g.size
+            if is_sup_glyph:
+                # Allow raised superscripts (up to 0.45 * line height above line top)
+                # to attach to their parent body line without merging adjacent body lines.
+                expanded_top = c_top - 0.45 * max(c_h, c_ref)
+                expanded_bot = c_bot + 0.25 * max(c_h, c_ref)
+                fits = expanded_top <= g_mid <= expanded_bot
+            elif is_sup_cluster:
+                # Incoming body glyph arrived after a raised superscript (sorted earlier by y):
+                # absorb the superscript into the body line band.
+                fits = (g.top - 0.45 * g.size) <= c_mid <= (g.bottom + 0.25 * g.size)
+            else:
+                # Strict vertical overlap for body-sized glyphs prevents tight-leading
+                # scanned/ABBYY PDFs from interleaving adjacent lines.
+                tol = 0.12 * min(c_h, g.size)
+                fits = (
+                    (c_top - tol) <= g_mid <= (c_bot + tol)
+                    and abs(g_mid - c_mid) <= 0.55 * min(c_h, g.size)
+                )
+            if fits:
+                dist = abs(g_mid - c_mid)
                 if dist < best_dist:
                     best_dist = dist
                     best_idx = idx
@@ -295,12 +313,18 @@ def _group_chars_into_lines(
         if placed:
             clusters[best_idx].append(g)
             c_top, c_bot = cluster_bounds[best_idx]
+            c_ref = cluster_ref_sizes[best_idx]
             # Keep body bounds anchored on larger glyphs so superscripts don't drift the band
-            if g.size >= 0.85 * statistics.median(x.size for x in clusters[best_idx]):
+            if c_ref < 0.80 * g.size:
+                cluster_bounds[best_idx] = (g.top, g.bottom)
+                cluster_ref_sizes[best_idx] = g.size
+            elif g.size >= 0.85 * c_ref:
                 cluster_bounds[best_idx] = (min(c_top, g.top), max(c_bot, g.bottom))
+                cluster_ref_sizes[best_idx] = max(c_ref, g.size)
         else:
             clusters.append([g])
             cluster_bounds.append((g.top, g.bottom))
+            cluster_ref_sizes.append(g.size)
 
     lines: list[_VisualLine] = []
     for cl in clusters:
@@ -339,7 +363,7 @@ def _join_glyphs_text(glyphs: Sequence[_CharGlyph]) -> str:
         if gap > ref_size * 0.28 and not prev.text.endswith(" ") and not curr.text.startswith(" "):
             parts.append(" ")
         parts.append(curr.text)
-    return "".join(parts)
+    return "".join(parts).replace("\ufffe", "").replace("\xad", "")
 
 
 def _extract_page_num_value(text: str) -> int | None:

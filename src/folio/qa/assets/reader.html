@@ -143,7 +143,7 @@
 
     #footnote-card {
       width: min(100%, 560px);
-      max-height: 46vh;
+      max-height: 58vh;
       min-height: 110px;
       display: flex;
       flex-direction: column;
@@ -181,9 +181,9 @@
     #footnote-body {
       flex: 1 1 auto;
       min-height: 76px;
-      height: 200px;
-      max-height: calc(46vh - 36px);
-      overflow: hidden;
+      height: 240px;
+      max-height: calc(58vh - 36px);
+      overflow-y: auto;
       background: var(--surface);
     }
 
@@ -309,7 +309,7 @@
           background: ${isPopup ? t.surface : t.bg} !important;
           background-color: ${isPopup ? t.surface : t.bg} !important;
           color: ${t.fg} !important;
-          ${isPopup ? 'padding: 10px 14px !important; margin: 0 !important;' : ''}
+          ${isPopup ? 'padding: 10px 14px 20px !important; margin: 0 !important;' : ''}
         }
         img, svg {
           max-width: 100% !important;
