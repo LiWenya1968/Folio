@@ -11,7 +11,7 @@
 3. For every locked term in `glossary` (if any), use its exact `canonical_name` verbatim wherever its trigger appears in the source paragraph.
 4. **Formatting, Escaping & Verse Hygiene** (enforced by `validate_translation_batch`):
    - **NEVER** double-escape newlines or emit visible literal `\n`, `/n`, `\r`, `\t`, Markdown (`**`, `` ` ``), or `[P0001]` anchors in translated strings.
-   - For poetry, couplets, epigrams, and multi-paragraph footnotes, emit genuine newline characters (`\n` for verse line breaks, `\n\n` between footnote paragraphs) — `folio` compiles them into valid XHTML `<br/>` and `<p>` blocks. Never flatten verse with ` / ` inline slashes.
+   - For poetry, couplets, songs, and epigrams (especially inside footnotes or inline prose quotes), separate verse lines clearly with **` / `** (e.g. `诗句一 / 诗句二 / 诗句三`) so lines never collapse into an unreadable block of text and never leak literal `\n` or bloat compact footnote popups. For multi-paragraph footnotes, separate prose paragraphs with genuine blank lines (`\n\n`), which `folio` compiles into clean `<p>` blocks (and genuine single `\n` into `<br/>` when explicit multi-line layout is required).
    - Silently strip stray OCR footnote markers (e.g. unlinked `*`, `^`, `'`) and keep recurring non-locked titles, currencies, and year numeral formats consistent across chapters.
    - Preserve every `[[FN:<label>]]` footnote placeholder verbatim when present in source text.
 5. Submit via `book_commit_batch(slug, task_type="translate" | "repair_translation", payload={"anchor_map": ..., "translations_by_anchor": {...}}, model_used=..., effort_used=...)`.

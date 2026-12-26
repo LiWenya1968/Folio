@@ -83,12 +83,12 @@ def test_validate_translation_batch_rejects_literal_escapes_and_anchor_leaks() -
     # Valid URL/path in node 3 must NOT trigger false positive
     assert all(i.location != "ch001_n0002" for i in bad.issues)
 
-    # 2. Genuine newlines are accepted cleanly
+    # 2. Genuine newlines and slash-separated inline verse (` / `) are accepted cleanly
     good = validate_translation_batch(
         nodes,
         {
-            "ch001_n0001": "第一行诗句，\n第二行诗句。",
-            "ch001_fndef_1": "编者注第一段。\n\n编者注第二段：\n诗行一，\n诗行二。",
+            "ch001_n0001": "第一行诗句 / 第二行诗句。",
+            "ch001_fndef_1": "编者注第一段。\n\n附当时讽刺歌谣：行一莫笑人 / 行二自省身。",
             "ch001_n0002": "详见 /nav 或 https://example.com/n。",
         },
     )

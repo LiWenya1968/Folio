@@ -486,8 +486,9 @@ def validate_translation_batch(
                     code="TRANSLATION_LITERAL_ESCAPE",
                     message=(
                         f"Node {node.node_id} contains literal escape residue "
-                        f"{esc_match.group(0)!r}; emit real newline characters instead of "
-                        "double-escaped '\\n' or '/n'"
+                        f"{esc_match.group(0)!r}; use ' / ' to separate inline verse lines "
+                        "(or real newlines for multi-paragraph notes) instead of literal "
+                        "'\\n' or '/n'"
                     ),
                     location=node.node_id,
                 )
